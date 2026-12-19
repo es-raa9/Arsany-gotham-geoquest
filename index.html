@@ -1185,4 +1185,58 @@ function finish(){
 
 // عرض الشهادة
 
-$(
+$('showCertificate').onclick = () => {
+  $('result').classList.add('hidden');
+  $('certPanel').classList.remove('hidden');
+
+  $('certMission').textContent = missionName;
+  $('certScore').textContent =
+    `${points} من ${questions.length} (${Math.round(points / questions.length * 100)}%)`;
+
+  $('certDate').textContent =
+    new Date().toLocaleDateString('ar-EG');
+};
+
+// العودة للنتيجة
+$('backResult').onclick = () => {
+  $('certPanel').classList.add('hidden');
+  $('result').classList.remove('hidden');
+};
+
+// إعادة المهمة بأسئلة مختلفة
+$('retry').onclick = () => {
+  try {
+    if (sourceMode === 'json') {
+      questions = prepareJSONQuestions(Number($('count').value));
+    } else {
+      questions = makeQuestions(
+        extractDefinitions(sourceText),
+        Number($('count').value)
+      );
+    }
+
+    begin();
+  } catch (e) {
+    alert(e.message);
+  }
+};
+
+// اختيار ملف جديد
+$('newMission').onclick = () => {
+  questions = [];
+  jsonQuestions = [];
+  sourceText = '';
+
+  $('file').value = '';
+  $('mission').value = '';
+  $('status').textContent = '';
+
+  $('result').classList.add('hidden');
+  $('certPanel').classList.add('hidden');
+  $('quiz').classList.add('hidden');
+  $('preview').classList.add('hidden');
+  $('setup').classList.remove('hidden');
+};
+</script>
+</body>
+</html>
