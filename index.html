@@ -299,18 +299,23 @@ footer{
 
 <main>
 
+<!-- رفع الملفات -->
+
 <section class="panel" id="setup">
  <h2>📁 ملف المهمة السرّي</h2>
 
  <label>اسم المهمة</label>
  <input id="mission" type="text" placeholder="Mission 01 - Geomatics">
 
- <label>ارفع ملف المذاكرة</label>
- <input id="file" type="file" accept=".txt,.pdf,.docx">
+ <label>ارفع ملف المذاكرة أو الأسئلة</label>
+ <input id="file" type="file" accept=".txt,.pdf,.docx,.json">
 
  <p class="note">
- الملفات المدعومة: TXT وPDF النصي وWord.
- تتم معالجة النص داخل المتصفح.
+ الملفات المدعومة:
+ JSON وTXT وPDF النصي وWord.
+ <br>
+ الأفضل استخدام JSON للأسئلة العربية الجاهزة؛ لأنه يتجنب مشاكل استخراج النص من PDF.
+ <br>
  ملفات PDF المصورة تحتاج OCR غير متوفر في هذه النسخة.
  </p>
 
@@ -332,12 +337,13 @@ footer{
  <p id="status" class="note"></p>
 </section>
 
+<!-- المعاينة -->
+
 <section class="panel hidden" id="preview">
  <h2>📖 مراجعة ملف المهمة</h2>
 
  <p class="note">
- راجعي النص المستخرج قبل بدء الاختبار.
- تأكدي أن ترتيب الجمل العربية صحيح.
+ راجعي الأسئلة قبل بدء الاختبار.
  </p>
 
  <div class="preview-box">
@@ -348,7 +354,7 @@ footer{
    </div>
    <div class="stat">
     <strong id="definitionCount">0</strong>
-    التعريفات المكتشفة
+    الأسئلة الجاهزة
    </div>
   </div>
 
@@ -358,10 +364,13 @@ footer{
  <p id="previewStatus" class="note"></p>
 
  <button class="full" id="confirmStart">🦇 ابدأ المهمة الآن</button>
+
  <button class="full secondary" style="margin-top:10px" id="backSetup">
   العودة لاختيار ملف آخر
  </button>
 </section>
+
+<!-- الاختبار -->
 
 <section class="panel hidden" id="quiz">
  <div class="tag">GOTHAM TRAINING / ACTIVE MISSION</div>
@@ -378,6 +387,8 @@ footer{
 
  <button class="full" id="next">NEXT QUESTION →</button>
 </section>
+
+<!-- النتيجة -->
 
 <section class="panel hidden" id="result">
  <div class="award" style="text-align:center">🏆</div>
@@ -400,6 +411,8 @@ footer{
   اختيار ملف مهمة جديدة
  </button>
 </section>
+
+<!-- الشهادة -->
 
 <section class="panel hidden" id="certPanel">
  <div id="certificate">
@@ -441,32 +454,41 @@ footer{
 <script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script>
 
 <script>
+
 const $ = id => document.getElementById(id);
 
 let questions = [];
 let index = 0;
 let points = 0;
 let chosen = null;
+
 let sourceText = '';
 let missionName = 'GOTHAM MISSION';
-let questionCount = 0;
+let sourceMode = 'text';
+let jsonQuestions = [];
 
 // خلط العناصر
 
 function shuffle(array){
+
  const result = [...array];
 
  for(let i=result.length-1;i>0;i--){
+
   const j = Math.floor(Math.random()*(i+1));
+
   [result[i],result[j]] = [result[j],result[i]];
+
  }
 
  return result;
+
 }
 
 // تنظيف النص
 
 function cleanText(text){
+
  return text
   .replace(/\u0000/g,'')
   .replace(/\r/g,'\n')
@@ -474,6 +496,7 @@ function cleanText(text){
   .replace(/ *\n */g,'\n')
   .replace(/\s+([،؛.!؟:])/g,'$1')
   .trim();
+
 }
 
 // قراءة ملفات PDF وWord وTXT
@@ -481,6 +504,7 @@ function cleanText(text){
 async function extractFile(file){
 
  const ext = file.name.split('.').pop().toLowerCase();
+
  let text = '';
 
  if(ext === 'txt'){
@@ -496,7 +520,9 @@ async function extractFile(file){
   }
 
   const result = await mammoth.extractRawText({
+
    arrayBuffer:await file.arrayBuffer()
+
   });
 
   text = result.value;
@@ -515,7 +541,9 @@ async function extractFile(file){
   const buffer = await file.arrayBuffer();
 
   const pdf = await pdfjsLib.getDocument({
+
    data:new Uint8Array(buffer)
+
   }).promise;
 
   const pages = [];
@@ -526,17 +554,19 @@ async function extractFile(file){
     `جاري قراءة الصفحة ${i} من ${pdf.numPages}...`;
 
    const page = await pdf.getPage(i);
+
    const content = await page.getTextContent();
 
    const items = content.items.filter(item =>
     item.str && item.str.trim() && item.transform
    );
 
-   // ترتيب عناصر النص وفق مواقعها على الصفحة
    const sorted = items.map(item => ({
+
     str:item.str.trim(),
     x:item.transform[4],
     y:item.transform[5]
+
    })).sort((a,b)=>{
 
     if(Math.abs(a.y-b.y)>3){
@@ -547,7 +577,6 @@ async function extractFile(file){
 
    });
 
-   // تجميع العناصر في سطور
    const lines = [];
 
    for(const item of sorted){
@@ -557,23 +586,24 @@ async function extractFile(file){
     );
 
     if(!line){
+
      line = {
       y:item.y,
       items:[]
      };
+
      lines.push(line);
+
     }
 
     line.items.push(item);
 
    }
 
-   // ترتيب السطور من أعلى لأسفل
    lines.sort((a,b)=>b.y-a.y);
 
    const pageLines = lines.map(line=>{
 
-    // ترتيب العناصر داخل السطر من اليمين لليسار
     line.items.sort((a,b)=>b.x-a.x);
 
     return line.items
@@ -593,22 +623,144 @@ async function extractFile(file){
 
  else{
 
-  throw Error('نوع الملف غير مدعوم. استخدمي PDF أو DOCX أو TXT.');
+  throw Error('نوع الملف غير مدعوم.');
 
  }
 
  text = cleanText(text);
 
  if(text.length<50){
+
   throw Error(
-   'النص المستخرج قصير جدًا. تأكدي أن الملف يحتوي على نص قابل للنسخ وليس صورًا فقط.'
+   'النص المستخرج قصير جدًا. تأكدي أن الملف يحتوي على نص قابل للنسخ.'
   );
+
  }
 
  return text;
+
 }
 
-// اكتشاف التعريفات
+// قراءة وتحليل JSON
+
+function parseJSONQuestions(raw){
+
+ let data;
+
+ try{
+
+  data = JSON.parse(raw);
+
+ }catch(e){
+
+  throw Error('ملف JSON غير صالح. تأكدي من صحة الأقواس والفواصل وعلامات الاقتباس.');
+
+ }
+
+ // يقبل مصفوفة أسئلة مباشرة أو كائن يحتوي على questions
+
+ const list = Array.isArray(data)
+  ? data
+  : data.questions;
+
+ if(!Array.isArray(list) || list.length===0){
+
+  throw Error('ملف JSON لا يحتوي على قائمة أسئلة صالحة.');
+
+ }
+
+ const result = [];
+
+ list.forEach((item,i)=>{
+
+  const question =
+   item.question || item.q || item.text;
+
+  const options =
+   item.options || item.opts || item.choices;
+
+  const answer =
+   item.answer !== undefined
+    ? item.answer
+    : item.correctAnswer !== undefined
+     ? item.correctAnswer
+     : item.correct;
+
+  const answerIndex = item.answerIndex;
+
+  if(typeof question !== 'string' || !question.trim()){
+
+   throw Error(`السؤال رقم ${i+1} لا يحتوي على نص السؤال.`);
+
+  }
+
+  if(!Array.isArray(options) || options.length<2){
+
+   throw Error(`السؤال رقم ${i+1} يحتاج اختيارين على الأقل.`);
+
+  }
+
+  const cleanOptions = options.map(option=>{
+
+   if(typeof option !== 'string'){
+    throw Error(`اختيارات السؤال رقم ${i+1} يجب أن تكون نصوصًا.`);
+   }
+
+   return option.trim();
+
+  });
+
+  if(cleanOptions.some(option=>!option)){
+
+   throw Error(`يوجد اختيار فارغ في السؤال رقم ${i+1}.`);
+
+  }
+
+  let correctAnswer;
+
+  if(Number.isInteger(answerIndex)){
+
+   correctAnswer = cleanOptions[answerIndex];
+
+  }else if(typeof answer === 'number'){
+
+   correctAnswer = cleanOptions[answer];
+
+  }else if(typeof answer === 'string'){
+
+   correctAnswer = answer.trim();
+
+  }
+
+  if(!correctAnswer || !cleanOptions.includes(correctAnswer)){
+
+   throw Error(
+    `الإجابة الصحيحة للسؤال رقم ${i+1} غير موجودة ضمن الاختيارات.`
+   );
+
+  }
+
+  if(new Set(cleanOptions).size !== cleanOptions.length){
+
+   throw Error(`هناك اختيارات مكررة في السؤال رقم ${i+1}.`);
+
+  }
+
+  result.push({
+
+   q:question.trim(),
+   a:correctAnswer,
+   opts:cleanOptions
+
+  });
+
+ });
+
+ return result;
+
+}
+
+// اكتشاف التعريفات في النصوص
 
 function extractDefinitions(text){
 
@@ -630,6 +782,7 @@ function extractDefinitions(text){
    .trim();
 
   if(term.length<2 || term.length>90) return;
+
   if(definition.length<15 || definition.length>500) return;
 
   const exists = definitions.some(item =>
@@ -638,76 +791,87 @@ function extractDefinitions(text){
   );
 
   if(!exists){
+
    definitions.push({term,definition});
+
   }
+
  }
 
  for(const line of lines){
 
   let match;
 
-  // المصطلح: التعريف
   match = line.match(
    /^(.{2,90}?)\s*[:：]\s*(.{15,})$/
   );
 
   if(match){
+
    addDefinition(match[1],match[2]);
    continue;
+
   }
 
-  // المصطلح هو / هي التعريف
   match = line.match(
    /^(.{2,90}?)\s+(?:هو|هي)\s+(.{15,})$/
   );
 
   if(match){
+
    addDefinition(match[1],match[2]);
    continue;
+
   }
 
-  // يقصد بالمصطلح أنه / أنها التعريف
   match = line.match(
    /^(?:يقصد بـ|المقصود بـ|تعرف بـ|يُعرف بـ)\s*(.{2,90}?)\s+(?:أنه|أنها|هو|هي)\s+(.{15,})$/
   );
 
   if(match){
+
    addDefinition(match[1],match[2]);
    continue;
+
   }
 
-  // تعرف المصطلح بأنها التعريف
   match = line.match(
    /^(?:تُعرف|تعرف)\s+(.{2,90}?)\s+(?:بأنها|بأنه|على أنها|على أنه)\s+(.{15,})$/
   );
 
   if(match){
+
    addDefinition(match[1],match[2]);
    continue;
+
   }
 
-  // المصطلح عبارة عن التعريف
   match = line.match(
    /^(.{2,90}?)\s+(?:عبارة عن|هي عبارة عن|هو عبارة عن)\s+(.{15,})$/
   );
 
   if(match){
+
    addDefinition(match[1],match[2]);
+
   }
 
  }
 
  return definitions;
+
 }
 
-// إنشاء أسئلة الاختيار من متعدد
+// إنشاء أسئلة من التعريفات
 
 function makeQuestions(definitions,total){
 
  if(definitions.length<4){
+
   throw Error(
-   `اكتشفت ${definitions.length} تعريف فقط. نحتاج 4 تعريفات مختلفة على الأقل لتكوين سؤال بأربع اختيارات.`
+   `اكتشفت ${definitions.length} تعريف فقط. نحتاج 4 تعريفات على الأقل.`
   );
+
  }
 
  const shuffled = shuffle(definitions);
@@ -731,12 +895,32 @@ function makeQuestions(definitions,total){
   ]);
 
   return {
+
    q:`ما المقصود بـ "${item.term}"؟`,
    a:item.definition,
    opts:options
+
   };
 
  });
+
+}
+
+// تجهيز الأسئلة القادمة من JSON
+
+function prepareJSONQuestions(total){
+
+ const selected = shuffle(jsonQuestions)
+  .slice(0,Math.min(total,jsonQuestions.length));
+
+ return selected.map(item=>({
+
+  q:item.q,
+  a:item.a,
+  opts:shuffle(item.opts)
+
+ }));
+
 }
 
 // قراءة الملف وتجهيز المعاينة
@@ -748,32 +932,83 @@ $('start').onclick = async()=>{
   const file = $('file').files[0];
 
   if(!file){
+
    throw Error('ارفعي ملف المهمة الأول.');
+
   }
 
   missionName =
    $('mission').value.trim() || file.name;
 
   $('start').disabled = true;
+
   $('status').textContent = 'جاري تجهيز المهمة...';
 
-  sourceText = await extractFile(file);
+  const ext = file.name.split('.').pop().toLowerCase();
 
-  const definitions = extractDefinitions(sourceText);
+  jsonQuestions = [];
+  sourceText = '';
 
-  $('charCount').textContent = sourceText.length;
-  $('definitionCount').textContent = definitions.length;
+  if(ext==='json'){
 
-  $('textPreview').value = sourceText.slice(0,12000);
+   sourceMode = 'json';
 
-  $('previewStatus').textContent =
-   definitions.length>=4
-   ? `تم اكتشاف ${definitions.length} تعريفات قابلة للاستخدام.`
-   : `تم اكتشاف ${definitions.length} تعريفات فقط. نحتاج 4 على الأقل لتكوين أسئلة بأربع اختيارات.`;
+   const raw = await file.text();
 
-  questions = [];
+   jsonQuestions = parseJSONQuestions(raw);
+
+   if(!jsonQuestions.length){
+
+    throw Error('لم يتم العثور على أسئلة.');
+
+   }
+
+   $('charCount').textContent = raw.length;
+
+   $('definitionCount').textContent =
+    jsonQuestions.length;
+
+   $('textPreview').value =
+    jsonQuestions.map((q,i)=>{
+
+     return (
+      `السؤال ${i+1}: ${q.q}\n`+
+      q.opts.map((option,j)=>
+       `${j+1}- ${option}`
+      ).join('\n')+
+      `\nالإجابة الصحيحة: ${q.a}\n`
+     );
+
+    }).join('\n----------------------\n\n');
+
+   $('previewStatus').textContent =
+    `تم تحميل ${jsonQuestions.length} سؤال بنجاح من ملف JSON.`;
+
+  }else{
+
+   sourceMode = 'text';
+
+   sourceText = await extractFile(file);
+
+   const definitions = extractDefinitions(sourceText);
+
+   $('charCount').textContent = sourceText.length;
+
+   $('definitionCount').textContent =
+    definitions.length;
+
+   $('textPreview').value =
+    sourceText.slice(0,12000);
+
+   $('previewStatus').textContent =
+    definitions.length>=4
+    ? `تم اكتشاف ${definitions.length} تعريفات قابلة للاستخدام.`
+    : `تم اكتشاف ${definitions.length} تعريفات فقط. نحتاج 4 على الأقل.`;
+
+  }
 
   $('setup').classList.add('hidden');
+
   $('preview').classList.remove('hidden');
 
  }catch(e){
@@ -785,6 +1020,7 @@ $('start').onclick = async()=>{
   $('start').disabled = false;
 
  }
+
 };
 
 // بدء الاختبار بعد المعاينة
@@ -793,14 +1029,19 @@ $('confirmStart').onclick = ()=>{
 
  try{
 
-  const definitions = extractDefinitions(sourceText);
+  const total = Number($('count').value);
 
-  questions = makeQuestions(
-   definitions,
-   Number($('count').value)
-  );
+  if(sourceMode==='json'){
 
-  questionCount = questions.length;
+   questions = prepareJSONQuestions(total);
+
+  }else{
+
+   const definitions = extractDefinitions(sourceText);
+
+   questions = makeQuestions(definitions,total);
+
+  }
 
   begin();
 
@@ -809,6 +1050,7 @@ $('confirmStart').onclick = ()=>{
   $('previewStatus').textContent = e.message;
 
  }
+
 };
 
 // العودة لاختيار ملف آخر
@@ -816,6 +1058,7 @@ $('confirmStart').onclick = ()=>{
 $('backSetup').onclick = ()=>{
 
  $('preview').classList.add('hidden');
+
  $('setup').classList.remove('hidden');
 
 };
@@ -835,6 +1078,7 @@ function begin(){
  $('quiz').classList.remove('hidden');
 
  showQuestion();
+
 }
 
 // عرض السؤال
@@ -854,6 +1098,7 @@ function showQuestion(){
   `${index/questions.length*100}%`;
 
  $('question').textContent = q.q;
+
  $('answers').innerHTML = '';
 
  q.opts.forEach(option=>{
@@ -861,6 +1106,7 @@ function showQuestion(){
   const b = document.createElement('button');
 
   b.className = 'option';
+
   b.textContent = option;
 
   b.onclick = ()=>{
@@ -868,7 +1114,9 @@ function showQuestion(){
    chosen = option;
 
    document.querySelectorAll('.option').forEach(x=>{
+
     x.classList.remove('selected');
+
    });
 
    b.classList.add('selected');
@@ -878,6 +1126,7 @@ function showQuestion(){
   $('answers').appendChild(b);
 
  });
+
 }
 
 // الانتقال للسؤال التالي
@@ -885,20 +1134,29 @@ function showQuestion(){
 $('next').onclick = ()=>{
 
  if(chosen===null){
+
   alert('اختاري إجابة الأول يا بطل!');
+
   return;
+
  }
 
  if(chosen===questions[index].a){
+
   points++;
+
  }
 
  index++;
 
  if(index<questions.length){
+
   showQuestion();
+
  }else{
+
   finish();
+
  }
 
 };
@@ -908,6 +1166,7 @@ $('next').onclick = ()=>{
 function finish(){
 
  $('quiz').classList.add('hidden');
+
  $('result').classList.remove('hidden');
 
  const percent = Math.round(
@@ -926,78 +1185,4 @@ function finish(){
 
 // عرض الشهادة
 
-$('showCertificate').onclick = ()=>{
-
- $('result').classList.add('hidden');
- $('certPanel').classList.remove('hidden');
-
- $('certMission').textContent = missionName;
-
- $('certScore').textContent =
-  `${points} / ${questions.length} (${Math.round(points/questions.length*100)}%)`;
-
- $('certDate').textContent =
-  new Date().toLocaleDateString('ar-EG');
-
-};
-
-// إعادة الاختبار
-
-$('retry').onclick = ()=>{
-
- try{
-
-  const definitions = extractDefinitions(sourceText);
-
-  questions = makeQuestions(
-   definitions,
-   Number($('count').value)
-  );
-
-  questionCount = questions.length;
-
-  begin();
-
- }catch(e){
-
-  alert(e.message);
-
- }
-
-};
-
-// العودة للنتيجة
-
-$('backResult').onclick = ()=>{
-
- $('certPanel').classList.add('hidden');
- $('result').classList.remove('hidden');
-
-};
-
-// مهمة جديدة
-
-$('newMission').onclick = ()=>{
-
- questions = [];
- sourceText = '';
- index = 0;
- points = 0;
-
- $('result').classList.add('hidden');
- $('certPanel').classList.add('hidden');
- $('preview').classList.add('hidden');
- $('setup').classList.remove('hidden');
-
- $('status').textContent = '';
- $('file').value = '';
- $('textPreview').value = '';
- $('charCount').textContent = '0';
- $('definitionCount').textContent = '0';
-
-};
-
-</script>
-
-</body>
-</html>
+$(
