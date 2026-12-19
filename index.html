@@ -765,7 +765,7 @@ function parseJSONQuestions(raw){
 function extractDefinitions(text){
 
  const lines = text
-  .split(/\n|(?<=[.!؟؛])\s+/)
+  .split(/\n|[.!؟؛]\s+/)
   .map(line=>line.trim())
   .filter(line=>line.length>=20);
 
